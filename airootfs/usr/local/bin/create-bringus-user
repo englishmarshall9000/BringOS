@@ -1,0 +1,6 @@
+#!/bin/bash
+
+if ! id bringus &>/dev/null; then
+    useradd -m -G wheel -s /bin/bash bringus
+    echo 'bringus:bringus' | chpasswd
+fi

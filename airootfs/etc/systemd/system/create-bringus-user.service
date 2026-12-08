@@ -1,0 +1,11 @@
+[Unit]
+Description=Create Live User (Hello from the service!)
+Before=lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/create-bringus-user
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
