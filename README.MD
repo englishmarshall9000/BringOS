@@ -55,6 +55,10 @@ Contributions, bug reports and suggestions are welcome.
 
 Feel free to open an issue or submit a pull request.
 
+# User
+
+The default user is "bringus" with password "bringus" (currently not working (service to create fails) but can use root instead (no pass))
+
 ## Disclaimer
 
 BringOS is an independent project based on Arch Linux.
@@ -64,7 +68,6 @@ BringOS is not affiliated with, endorsed by, or associated with:
 - Bringus Studios
 
 All trademarks and names belong to their respective owners.
-Bringus Studios items are not yet in the operating system but will soon be added.
 ## License
 
 BringOS is licensed under the MIT License.
