@@ -64,7 +64,7 @@ BringOS is not affiliated with, endorsed by, or associated with:
 - Bringus Studios
 
 All trademarks and names belong to their respective owners.
-
+Bringus Studios items are not yet in the operating system but will soon be added.
 ## License
 
 BringOS is licensed under the MIT License.
