@@ -1,0 +1,12 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Marshall English"
+            }
+        ],
+        "Id": "BringOS",
+        "License": "MIT",
+        "Name": "BringOS"
+    }
+}

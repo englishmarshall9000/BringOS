@@ -1,11 +1,14 @@
 [Unit]
-Description=Create Live User (Hello from the service!)
-Before=lightdm.service
+Description=Create the default BringOS live user
+After=systemd-sysusers.service local-fs.target
+Before=sddm.service display-manager.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/bin/create-bringus-user
 RemainAfterExit=yes
+StandardOutput=journal+console
+StandardError=journal+console
 
 [Install]
 WantedBy=multi-user.target

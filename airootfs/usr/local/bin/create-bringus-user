@@ -1,6 +1,36 @@
 #!/bin/bash
+# Create (or repair) the default BringOS live user.
+# Runs once per boot from create-bringus-user.service, before the display manager.
+set -euo pipefail
 
-if ! id bringus &>/dev/null; then
-    useradd -m -G wheel -s /bin/bash bringus
-    echo 'bringus:bringus' | chpasswd
+readonly USER_NAME='bringus'
+readonly USER_PASSWORD='bringus'
+readonly USER_HOME="/home/${USER_NAME}"
+readonly SUDOERS_FILE='/etc/sudoers.d/10-bringus'
+
+if ! id "${USER_NAME}" &>/dev/null; then
+    useradd --create-home --groups wheel --shell /bin/bash \
+        --comment 'BringOS User' "${USER_NAME}"
 fi
+
+# Repair anything a partial run could have left broken. A nologin shell or a home
+# directory not owned by the user make the display manager start the session and
+# immediately drop straight back to the greeter.
+usermod --shell /bin/bash --groups wheel "${USER_NAME}"
+install -d -m 0700 -o "${USER_NAME}" -g "${USER_NAME}" "${USER_HOME}"
+chown -R "${USER_NAME}:${USER_NAME}" "${USER_HOME}"
+
+# Reset the password on every boot. chpasswd replaces the stored hash outright, so
+# this also clears a locked ("!") password left behind by a failed earlier boot.
+printf '%s:%s\n' "${USER_NAME}" "${USER_PASSWORD}" | chpasswd
+
+# LightDM (if installed) only autologs in members of its "autologin" group.
+if getent group autologin >/dev/null; then
+    usermod --append --groups autologin "${USER_NAME}"
+fi
+
+# Arch ships the %wheel rule commented out in /etc/sudoers, so the group alone
+# does not grant sudo. Add a drop-in instead of editing sudoers.
+install -d -m 0755 /etc/sudoers.d
+printf '%%wheel ALL=(ALL:ALL) ALL\n' >"${SUDOERS_FILE}"
+chmod 0440 "${SUDOERS_FILE}"

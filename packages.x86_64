@@ -126,17 +126,13 @@ xfsprogs
 xl2tpd
 zsh
 # DE
-xfce4
-xfce4-goodies
-xfce4-terminal
-thunar
-thunar-volman
+plasma
+konsole
+dolphin
 gvfs
 
 # DM
-
-lightdm
-lightdm-gtk-greeter
+sddm
 
 # web/net/utils and more
 
