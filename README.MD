@@ -57,7 +57,7 @@ Feel free to open an issue or submit a pull request.
 
 # User
 
-The default user is "bringus" with password "bringus" (currently not working (service to create fails) but can use root instead (no pass))
+The default user is "bringus" with password "bringus" (Automaticaly logs in. root has no password.)
 
 ## Disclaimer
 
