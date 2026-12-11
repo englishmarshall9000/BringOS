@@ -18,18 +18,3 @@ if [[ -f ${image_config} ]]; then
     sed -i '/<entry name="FillMode"/,/<\/entry>/ s|<default>2</default>|<default>0</default>|' "${image_config}"
     echo "BringOS: default wallpaper fill mode set to Scaled in ${image_config}"
 fi
-
-# Install the vendored Calamares package (AUR build) into the live image.
-# The build chroot has no pacman keyring (archiso pacstraps with -G), so this
-# step verifies packages over HTTPS instead of with signatures.
-calamares_pkg=$(ls /usr/local/share/bringos/calamares-*.pkg.tar.zst 2>/dev/null | head -1)
-if [[ -n ${calamares_pkg} ]]; then
-    bringos_pacman_conf=/tmp/bringos-pacman.conf
-    sed -e 's/^SigLevel.*/SigLevel = Never/' \
-        -e 's/^LocalFileSigLevel.*/LocalFileSigLevel = Never/' \
-        /etc/pacman.conf > "${bringos_pacman_conf}"
-    pacman -S --needed --noconfirm --config "${bringos_pacman_conf}" kpmcore libpwquality yaml-cpp
-    pacman -U --noconfirm --config "${bringos_pacman_conf}" "${calamares_pkg}"
-    echo "BringOS: installed Calamares from ${calamares_pkg}"
-    rm -f "${calamares_pkg}" "${bringos_pacman_conf}"
-fi

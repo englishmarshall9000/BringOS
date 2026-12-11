@@ -1,0 +1,178 @@
+#!/bin/bash
+# BringOS installer: asks for a disk and a user, then lets archinstall do the work.
+set -euo pipefail
+
+ARCHINSTALL_CONFIG=/tmp/bringos-archinstall.json
+ARCHINSTALL_CREDS=/tmp/bringos-creds.json
+
+die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+
+# Split a disk into its ESP and root partition device paths.
+part_path() {
+    local disk=$1 num=$2
+    if [[ ${disk} =~ [0-9]$ ]]; then
+        printf '%sp%s\n' "${disk}" "${num}"
+    else
+        printf '%s%s\n' "${disk}" "${num}"
+    fi
+}
+
+write_config() {
+    local disk=$1 user=$2 enc_password=$3 hostname=$4 total_mib=$5
+    local esp_mib=1024
+    local start_mib=1
+    local root_start=$((start_mib + esp_mib))
+    local root_mib=$((total_mib - root_start - 16))
+
+    (( root_mib > 4096 )) || die "disk is too small (need at least ~6 GiB)"
+
+    cat > "${ARCHINSTALL_CONFIG}" <<EOF
+{
+  "archinstall-language": "English",
+  "audio_config": {"audio": "pipewire"},
+  "bootloader_config": {"bootloader": "Grub", "uki": false, "removable": false},
+  "debug": false,
+  "disk_config": {
+    "config_type": "manual_partitioning",
+    "device_modifications": [
+      {
+        "device": "${disk}",
+        "wipe": true,
+        "partitions": [
+          {
+            "btrfs": [],
+            "dev_path": null,
+            "flags": ["boot", "esp"],
+            "fs_type": "fat32",
+            "size": {"sector_size": {"unit": "B", "value": 512}, "unit": "MiB", "value": ${esp_mib}},
+            "mount_options": [],
+            "mountpoint": "/boot",
+            "obj_id": "$(uuidgen)",
+            "start": {"sector_size": {"unit": "B", "value": 512}, "unit": "MiB", "value": ${start_mib}},
+            "status": "create",
+            "type": "primary"
+          },
+          {
+            "btrfs": [],
+            "dev_path": null,
+            "flags": [],
+            "fs_type": "ext4",
+            "size": {"sector_size": {"unit": "B", "value": 512}, "unit": "MiB", "value": ${root_mib}},
+            "mount_options": [],
+            "mountpoint": "/",
+            "obj_id": "$(uuidgen)",
+            "start": {"sector_size": {"unit": "B", "value": 512}, "unit": "MiB", "value": ${root_start}},
+            "status": "create",
+            "type": "primary"
+          }
+        ]
+      }
+    ]
+  },
+  "hostname": "${hostname}",
+  "kernels": ["linux"],
+  "locale_config": {"kb_layout": "us", "sys_enc": "UTF-8", "sys_lang": "en_US"},
+  "mirror_config": {"optional_repositories": ["multilib"]},
+  "network_config": {"type": "nm"},
+  "ntp": true,
+  "packages": ["steam", "firefox", "konsole", "dolphin", "gvfs"],
+  "pacman_config": {"color": true, "parallel_downloads": 5},
+  "profile_config": {
+    "gfx_driver": "All open-source",
+    "greeter": "sddm",
+    "profile": {"main": "Desktop", "details": ["KDE Plasma"]}
+  },
+  "swap": {"enabled": true, "algorithm": "zstd"},
+  "timezone": "UTC",
+  "version": "4.5"
+}
+EOF
+
+    cat > "${ARCHINSTALL_CREDS}" <<EOF
+{
+  "users": [
+    {"username": "${user}", "enc_password": "${enc_password}", "sudo": true}
+  ],
+  "root_enc_password": "${enc_password}"
+}
+EOF
+
+    printf '%s\n' "${user}" > /tmp/bringos-user
+}
+
+# Hidden helper so the generated config can be validated without a real install.
+if [[ ${1:-} == --generate-config ]]; then
+    write_config "$2" "$3" "$4" "$5" "$6"
+    cat "${ARCHINSTALL_CONFIG}"
+    exit 0
+fi
+
+[[ ${EUID} -eq 0 ]] || die "run this with sudo"
+
+command -v archinstall >/dev/null || die "archinstall is not installed"
+
+printf 'BringOS installer\n\n'
+curl -fsS --max-time 10 -o /dev/null https://archlinux.org/ >/dev/null 2>&1 || die "no internet connection: connect to Wi-Fi or plug in a cable first"
+
+mapfile -t disks < <(lsblk -dnpo NAME,SIZE,TYPE,MODEL | awk '$3 == "disk" { printf "%s  %s  %s\n", $1, $2, substr($0, index($0,$4)) }')
+[[ ${#disks[@]} -gt 0 ]] || die "no disks found"
+
+printf 'Disks:\n'
+for i in "${!disks[@]}"; do printf '  %d) %s\n' "$((i + 1))" "${disks[$i]}"; done
+printf '\nWhich disk should BringOS be installed on? '
+read -r choice
+[[ ${choice} =~ ^[0-9]+$ ]] || die "invalid choice"
+idx=$((choice - 1))
+[[ ${idx} -ge 0 && ${idx} -lt ${#disks[@]} ]] || die "invalid choice"
+disk=${disks[$idx]%% *}
+
+total_mib=$(( $(blockdev --getsize64 "${disk}") / 1048576 ))
+printf '\nThis ERASES %s (%s MiB) completely.\nType "yes" to continue: ' "${disk}" "${total_mib}"
+read -r confirm
+[[ ${confirm} == yes ]] || { echo "Aborted."; exit 1; }
+
+printf 'Username: '
+read -r username
+[[ ${username} =~ ^[a-z_][a-z0-9_-]*$ ]] || die "invalid username"
+printf 'Password: '
+read -rs password; echo
+[[ -n ${password} ]] || die "empty password"
+printf 'Password (again): '
+read -rs password2; echo
+[[ ${password} == "${password2}" ]] || die "passwords do not match"
+printf 'Hostname [bringos]: '
+read -r hostname
+hostname=${hostname:-bringos}
+
+enc_password=$(openssl passwd -6 "${password}")
+write_config "${disk}" "${username}" "${enc_password}" "${hostname}" "${total_mib}"
+
+printf '\nInstalling BringOS on %s. This takes a while...\n\n' "${disk}"
+archinstall --config "${ARCHINSTALL_CONFIG}" --creds "${ARCHINSTALL_CREDS}" --silent
+
+# BringOS touches: the wallpaper package and Plasma wallpaper config come from
+# the live image, which archinstall does not copy.
+root_part=$(part_path "${disk}" 2)
+esp_part=$(part_path "${disk}" 1)
+mkdir -p /mnt/bringos
+mount "${root_part}" /mnt/bringos
+mount "${esp_part}" /mnt/bringos/boot
+
+# Same default wallpaper setup the live image uses: install the wallpaper
+# package, point Plasma's look-and-feel at it, and default the image plugin to
+# FillMode 0 ("Scaled").
+install -d /mnt/bringos/usr/share/wallpapers
+cp -a /usr/share/wallpapers/BringOS /mnt/bringos/usr/share/wallpapers/
+shopt -s nullglob
+for defaults in /mnt/bringos/usr/share/plasma/look-and-feel/org.kde.breeze*.desktop/contents/defaults; do
+    sed -i 's|^Image=.*|Image=BringOS|' "${defaults}"
+done
+image_config=/mnt/bringos/usr/share/plasma/wallpapers/org.kde.image/contents/config/main.xml
+if [[ -f ${image_config} ]]; then
+    sed -i '/<entry name="FillMode"/,/<\/entry>/ s|<default>2</default>|<default>0</default>|' "${image_config}"
+fi
+arch-chroot /mnt/bringos systemctl enable sddm.service NetworkManager.service
+umount -R /mnt/bringos
+rm -f "${ARCHINSTALL_CONFIG}" "${ARCHINSTALL_CREDS}" /tmp/bringos-user
+
+printf '\nBringOS is installed. Remove the USB or ISO and reboot.\n'

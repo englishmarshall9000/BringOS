@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install BringOS
+Comment=Install BringOS to this computer
+Exec=konsole -e sudo /usr/local/bin/install-bringos
+Icon=system-software-install
+Terminal=false
+Categories=System;
+Keywords=install;setup;bringos;

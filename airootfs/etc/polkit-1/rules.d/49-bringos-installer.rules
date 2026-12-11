@@ -1,9 +1,0 @@
-// Allow the live session's wheel user to launch the installer without a
-// password prompt, so the Calamares desktop entry can start via pkexec.
-polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.policykit.exec" &&
-        action.lookup("program") == "/usr/bin/calamares" &&
-        subject.isInGroup("wheel")) {
-        return polkit.Result.YES;
-    }
-});

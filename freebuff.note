@@ -1,0 +1,107 @@
+# freebuff.note — BringOS session state
+
+Last session: 2026-12-10, ended with user-requested shutdown.
+
+## Project
+
+BringOS: Archiso profile, KDE Plasma + SDDM. Live user `bringus` / `bringus`,
+created at boot by `airootfs/etc/systemd/system/create-bringus-user.service`
+(script `airootfs/usr/local/bin/create-bringus-user`). Wallpaper default is
+baked in by `airootfs/root/customize_airootfs.sh` (sets `Image=BringOS` in the
+Breeze look-and-feel defaults and `FillMode` 0 "Scaled").
+
+Installer is the archinstall-based `airootfs/usr/local/bin/install-bringos`,
+launched from `airootfs/usr/share/applications/*.desktop`
+(`konsole -e sudo /usr/local/bin/install-bringos`). The Calamares installer was
+dropped — its files are staged as deletions in git and its bundled package +
+polkit rule are gone. `packages.x86_64` gained `archinstall`, `profiledef.sh`
+gained the `install-bringos` 0755 permission entry. Those three changes
+(packages.x86_64, profiledef.sh, customize_airootfs.sh) plus the staged
+calamares deletions and the untracked install-bringos/desktop file are all
+still UNCOMMITTED.
+
+`install-bringos --generate-config <disk> <user> <hash> <host> <mib>` is a
+dry-run branch: it only writes JSON to /tmp and prints it. Safe to test that way;
+never run the real install path here.
+
+## Build (DONE, 2026-12-11)
+
+```
+mkarchiso -v -w ~/bringos-work-20261210 -o ~/bringos-out .
+```
+
+- Result: SUCCESS, `mkarchiso exit=0`, log ends with `[mkarchiso] INFO: Done!`.
+  ISO: **`~/bringos-out/BringOS-2026.12.11-2026.12.10-x86_64.iso` (2.5 GB)**.
+- Log: `~/bringos-build.log`. Work dir `~/bringos-work-20261210` (9.1 GB).
+- **Gotcha that cost two failed runs:** `~/ISOs` is owned by root, mode 755, so
+  the final `xorriso` step dies with `libburn : SORRY : Failed to open device
+  (a pseudo-drive) : Permission denied` and the misleading
+  `libisofs: MISHAP : Image write cancelled` / `exit=32`. Nothing is wrong with
+  the profile — build into a directory your user owns (
+  `~/bringos-out`). Do not "fix" this by rerunning the build.
+- SquashFS xz at 16 threads is the memory peak (mksquashfs ~4.9 GB RSS).
+- Older ISOs still in root-owned `~/ISOs`: `BringOS-2026.12.08-2026.12.08-x86_64.iso`,
+  `release1.0.iso`, `release2.iso` (1.7 GB each). They can only be removed with
+  a root password.
+
+## QEMU test VM (RUNNING)
+
+- Disk: `~/bringos-test-100g.qcow2` — 100 GiB qcow2, thin (194 KiB on disk).
+- Launch command (KVM, 5 GiB RAM, BIOS/syslinux boot from CD, monitor socket):
+
+```
+qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 4 -m 5120 \
+  -drive file="$HOME/bringos-test-100g.qcow2",if=virtio,format=qcow2 \
+  -cdrom "$HOME/bringos-out/BringOS-2026.12.11-2026.12.10-x86_64.iso" \
+  -boot order=d -device virtio-vga -display gtk \
+  -nic user,model=virtio -usb -device usb-tablet \
+  -monitor unix:"$HOME/bringos-mon.sock",server,nowait
+```
+
+- Verified by screendump: guest boots to the Plasma desktop, SDDM autologin as
+  `bringus` works, BringOS wallpaper applied, KDE Display Configuration dialog
+  opens on first boot (virtio-vga has no preferred resolution — expected).
+- Inspect the guest screen without touching it:
+  `python3` -> connect `~/bringos-mon.sock`, send `screendump /path/shot.png`.
+  Shut the VM down with `quit` on that socket, or `systemctl poweroff` inside
+  the guest.
+- Host side: `~/bringos-qemu.log` (empty = no QEMU errors), screenshots
+  `~/bringos-shot.png`, `~/bringos-host.png`.
+- Host has no ImageMagick and no PIL; use `ffmpeg -i in.png -vf scale=1100:-1 out.png`
+  to downscale screenshots for viewing.
+
+## IMPORTANT: the OOM cause (do not repeat)
+
+The earlier RAM exhaustion was NOT archinstall or mkarchiso. It was
+`/tmp`, which is a **12 GB tmpfs**, holding a leftover 7.9 GB VM image
+`/tmp/bringos-hdd.qcow2` from an earlier test run. tmpfs pages live in RAM and
+swap, so that file alone exhausted memory and filled swap (4.0/4.0 GiB).
+
+- That file was MOVED (not deleted) to `~/bringos-hdd-old.qcow2`; inspect or
+  remove it when convenient. Do not put qcow2 images in /tmp again — use
+  `~/` or another real filesystem.
+- Stale `/tmp/calamares-aur` and `/tmp/cala-pkg` were removed.
+- After cleanup: RAM used 15 GiB -> 7.1 GiB, swap 4.0 -> 1.0 GiB.
+
+## Host notes
+
+- `sudo` requires a password here (no passwordless sudo). archiso 92 builds
+  unprivileged, so builds need no root.
+- `baloo_file_extractor` was the largest single process (5.2 GB RSS, 1.26M files
+  indexed, 4.83 GiB index). It was suspended with `balooctl6 suspend` — it will
+  restart on next login and likely grow again. Consider `balooctl6 disable`.
+- Rule since the OOM: do not run `archinstall`, `mkarchiso`, `pacstrap` or QEMU
+  unless the user explicitly asks.
+- Disk: 931 GB on /home, ~743 GB free. Nothing here is close to full.
+
+## Loose ends
+
+- Calamares removal + archinstall switch is now committed on main (2026-12-11).
+- `~/bringos-work-20261210` (9.1 GB) and `~/bringos-work` (6.0 GB, from Dec 8)
+  can be deleted now that `~/bringos-out` has a good ISO.
+- `~/bringos-hdd-old.qcow2` (7.9 GB) is disposable once checked.
+- The live `bringus` session on a fresh boot still shows the KDE Display
+  Configuration dialog; might be worth suppressing in the profile.
+- `install-bringos` has not been exercised for real inside the VM — only its
+  `--generate-config` dry-run was tested. The 100 GB `vda` is unpartitioned and
+  waiting for that test.
