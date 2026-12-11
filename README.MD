@@ -30,7 +30,7 @@ The account is created at boot by `create-bringus-user.service`, added to the `w
 
 Four BringOS wallpapers are installed in `/usr/share/backgrounds/BringOS/`, and `wallpaper4.jpg` is included as the Plasma wallpaper package `BringOS`, which is the desktop default.
 
-To use the others, open the wallpaper settings, click **Add**, navigate to `/usr/share/backgrounds`, click `wallpaper1.jpg`, shift+click `wallpaper4.jpg`, and add them. They will then appear at the bottom of the list.
+To use the others, open the wallpaper settings, click **Add**, navigate to `/usr/share/backgrounds`, click `wallpaper1.jpg`, shift+click `wallpaper3.jpg`, and add them. They will then appear at the bottom of the list.
 
 ## Building
 
